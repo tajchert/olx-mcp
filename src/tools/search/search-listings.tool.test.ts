@@ -79,6 +79,7 @@ describe('SearchListingsTool', () => {
         page: 2,
         limit: 10,
         sortBy: 'price-asc',
+        shippingOnly: true,
       });
 
       assertIsSuccess(result);
@@ -93,6 +94,7 @@ describe('SearchListingsTool', () => {
         page: 2,
         limit: 10,
         sortBy: 'price-asc',
+        shippingOnly: true,
       };
 
       expect(mockScraper.scrape).toHaveBeenCalledWith(expectedFilters, undefined);

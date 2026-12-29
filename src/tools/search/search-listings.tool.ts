@@ -9,7 +9,7 @@ import { OlxScraperFactory } from '../../scrapers/olx/scraper.factory.js';
 export class SearchListingsTool extends BaseTool<SearchListingsArgs, SearchResult> {
   readonly name = 'searchListings';
   readonly description =
-    'Search for listings on OLX domains (olx.pt, olx.pl, olx.bg, olx.ro, olx.ua) with various filters including query, category, location, and price range';
+    'Search for listings on OLX domains (olx.pt, olx.pl, olx.bg, olx.ro, olx.ua) by query, category, location, price range, or OLX shipping (olx.pl)';
   readonly inputSchema = SearchListingsArgsSchema;
 
   constructor(private readonly scraperFactory: OlxScraperFactory) {
@@ -32,6 +32,7 @@ export class SearchListingsTool extends BaseTool<SearchListingsArgs, SearchResul
       page: args.page,
       limit: args.limit,
       sortBy: args.sortBy,
+      shippingOnly: args.shippingOnly,
     };
 
     const result = await scraper.scrape(filters, signal);

@@ -11,6 +11,7 @@ export const SearchListingsArgsSchema = z
     page: z.number().min(1).default(1),
     limit: z.number().min(1).max(50).default(20),
     sortBy: z.enum(['relevance', 'date', 'price-asc', 'price-desc']).default('relevance'),
+    shippingOnly: z.boolean().optional().describe('Only show listings with OLX shipping on olx.pl'),
   })
   .refine(data => !data.maxPrice || !data.minPrice || data.maxPrice >= data.minPrice, {
     message: 'Max price must be greater than or equal to min price',
@@ -69,6 +70,7 @@ export const ListingSchema = z.object({
   url: z.string().url(),
   publishedAt: z.date().optional(),
   description: z.string().optional(),
+  hasShipping: z.boolean().optional(),
   seller: z
     .object({
       name: z.string().optional(),

@@ -136,6 +136,10 @@ export abstract class BaseOlxScraper extends PlaywrightScraper<SearchFilters, Se
     return url.toString();
   }
 
+  protected readShippingByUrl(_page: Page): Promise<Record<string, boolean>> {
+    return Promise.resolve({});
+  }
+
   private async waitForSearchResults(page: Page): Promise<void> {
     // Racing this against an empty-state selector left the losing wait pending
     // and rejecting unobserved. Cards never appearing is not an error here —
@@ -153,7 +157,7 @@ export abstract class BaseOlxScraper extends PlaywrightScraper<SearchFilters, Se
 
     // One round-trip for the whole page. Reading each field per card over
     // separate $eval calls cost ~5 calls x ~50 cards of browser IPC per search.
-    const cards = await page.$$eval(
+    const cardResult = page.$$eval(
       listingCard,
       (elements, selectors) =>
         elements.map(card => {
@@ -200,15 +204,16 @@ export abstract class BaseOlxScraper extends PlaywrightScraper<SearchFilters, Se
         }),
       { title, price, location, image, link }
     );
+    const [cards, shippingByUrl] = await Promise.all([cardResult, this.readShippingByUrl(page)]);
 
     const listings: Listing[] = [];
     for (const card of cards) {
       // A listing without these two is not addressable, so it cannot be returned.
       if (!card.title || !card.relativeUrl) continue;
 
-      let url: string;
+      let url: URL;
       try {
-        url = new URL(card.relativeUrl, this.domainConfig.baseUrl).toString();
+        url = new URL(card.relativeUrl, this.domainConfig.baseUrl);
       } catch {
         // One unparseable href (ad slots inject odd ones) must not sink the
         // whole page of results.
@@ -216,7 +221,8 @@ export abstract class BaseOlxScraper extends PlaywrightScraper<SearchFilters, Se
       }
 
       const id = this.extractListingId(card.relativeUrl);
-      this.rememberUrl(id, url);
+      this.rememberUrl(id, url.href);
+      const hasShipping = shippingByUrl[`${url.origin}${url.pathname}`];
 
       listings.push({
         id,
@@ -224,7 +230,8 @@ export abstract class BaseOlxScraper extends PlaywrightScraper<SearchFilters, Se
         price: card.price || undefined,
         location: card.location || undefined,
         imageUrl: card.imageUrl || undefined,
-        url,
+        url: url.href,
+        ...(hasShipping !== undefined ? { hasShipping } : {}),
       });
 
       if (limit !== undefined && listings.length >= limit) break;
@@ -345,25 +352,29 @@ export abstract class BaseOlxScraper extends PlaywrightScraper<SearchFilters, Se
       // normalization happens once here so the branches below stay uniform.
       const includeImages = options.includeImages ?? true;
       const includeSellerInfo = options.includeSellerInfo ?? true;
-      const [title, price, description, location, images, seller] = await Promise.all([
-        readText(page, detail.title),
-        // Read through the extractor rather than readOptionalText: the price
-        // container also holds a sibling negotiable badge ("Negociável", "do
-        // negocjacji") that textContent would glue onto the amount.
-        page.$eval(detail.price, extractDetailPriceText).catch(() => ''),
-        // Read through the extractor rather than readOptionalText: the
-        // description container opens with a localised heading that the
-        // container's own textContent would prepend to every description.
-        page.$eval(detail.description, extractDescriptionText).catch(() => ''),
-        // Same label-leak problem as the description: the map section opens
-        // with a localised "Localização" heading that textContent would
-        // prepend to the address.
-        page.$eval(detail.location, extractLocationText).catch(() => ''),
-        includeImages
-          ? page.$$eval(detail.images, extractGalleryImages).catch(() => [] as string[])
-          : Promise.resolve([] as string[]),
-        includeSellerInfo ? this.extractSellerInfo(page) : Promise.resolve(undefined),
-      ]);
+      const [title, price, description, location, images, seller, shippingByUrl] =
+        await Promise.all([
+          readText(page, detail.title),
+          // Read through the extractor rather than readOptionalText: the price
+          // container also holds a sibling negotiable badge ("Negociável", "do
+          // negocjacji") that textContent would glue onto the amount.
+          page.$eval(detail.price, extractDetailPriceText).catch(() => ''),
+          // Read through the extractor rather than readOptionalText: the
+          // description container opens with a localised heading that the
+          // container's own textContent would prepend to every description.
+          page.$eval(detail.description, extractDescriptionText).catch(() => ''),
+          // Same label-leak problem as the description: the map section opens
+          // with a localised "Localização" heading that textContent would
+          // prepend to the address.
+          page.$eval(detail.location, extractLocationText).catch(() => ''),
+          includeImages
+            ? page.$$eval(detail.images, extractGalleryImages).catch(() => [] as string[])
+            : Promise.resolve([] as string[]),
+          includeSellerInfo ? this.extractSellerInfo(page) : Promise.resolve(undefined),
+          this.readShippingByUrl(page),
+        ]);
+      const detailUrl = new URL(page.url());
+      const hasShipping = shippingByUrl[`${detailUrl.origin}${detailUrl.pathname}`];
 
       return {
         id: listingId,
@@ -378,6 +389,7 @@ export abstract class BaseOlxScraper extends PlaywrightScraper<SearchFilters, Se
         images: includeImages && images.length > 0 ? images : undefined,
         url: finalUrl,
         seller,
+        ...(hasShipping !== undefined ? { hasShipping } : {}),
       };
     }, signal);
   }

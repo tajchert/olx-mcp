@@ -86,6 +86,7 @@ export interface Listing {
   readonly publishedAt?: Date | undefined;
   readonly description?: string | undefined;
   readonly seller?: SellerInfo | undefined;
+  readonly hasShipping?: boolean | undefined;
 }
 
 export interface SellerInfo {
@@ -105,6 +106,7 @@ export interface SearchFilters {
   readonly page?: number | undefined;
   readonly limit?: number | undefined;
   readonly sortBy?: 'relevance' | 'date' | 'price-asc' | 'price-desc' | undefined;
+  readonly shippingOnly?: boolean | undefined;
 }
 
 /**
