@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Response } from 'playwright';
 
 import type { ListingId } from '../../core/types.js';
 import {
@@ -24,13 +25,9 @@ describe('OLX shipping', () => {
   });
 
   const withScript = (textContent: string) => {
-    const evaluate = mockPage.$eval.getMockImplementation();
-    mockPage.$eval.mockImplementation(async (selector, extract) => {
-      if (selector === '#olx-init-config' && typeof extract === 'function') {
-        return extract({ textContent } as Element, undefined);
-      }
-      return evaluate?.(selector, extract);
-    });
+    const text = vi.fn().mockResolvedValue(`<script id="olx-init-config">${textContent}</script>`);
+    mockPage.goto.mockResolvedValue({ text } as unknown as Response);
+    return text;
   };
 
   const withState = (state: unknown) =>
@@ -59,6 +56,7 @@ describe('OLX shipping', () => {
   });
 
   it('keeps the shipping filter and extraction scoped to OLX Poland', async () => {
+    const responseText = withScript('');
     const result = await new OLXPTScraper(browser).scrape({
       domain: 'olx.pt',
       query: 'iPhone',
@@ -67,11 +65,11 @@ describe('OLX shipping', () => {
 
     assertIsSuccess(result);
     expect(new URL(mockPage.goto.mock.calls[0]![0]).searchParams.has('courier')).toBe(false);
-    expect(mockPage.$eval).not.toHaveBeenCalledWith('#olx-init-config', expect.any(Function));
+    expect(responseText).not.toHaveBeenCalled();
     expect(result.data.listings[0]).not.toHaveProperty('hasShipping');
   });
 
-  it('matches each search card with its shipping flag by URL', async () => {
+  it('matches each hydrated search card with its shipping flag from the original response', async () => {
     withState({
       listing: {
         listing: {

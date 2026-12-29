@@ -1,4 +1,4 @@
-import { Browser, Page } from 'playwright';
+import { Browser, Page, Response } from 'playwright';
 import { NonRetryableError, PlaywrightScraper } from '../base/scraper.interface.js';
 import {
   SearchFilters,
@@ -61,7 +61,7 @@ export abstract class BaseOlxScraper extends PlaywrightScraper<SearchFilters, Se
     return await this.withPage(async page => {
       const searchUrl = this.buildSearchUrl(filters);
 
-      await page.goto(searchUrl, { waitUntil: 'networkidle' });
+      const response = await page.goto(searchUrl, { waitUntil: 'networkidle' });
       await this.waitForSearchResults(page);
 
       if (signal?.aborted) {
@@ -69,7 +69,7 @@ export abstract class BaseOlxScraper extends PlaywrightScraper<SearchFilters, Se
       }
 
       const currentPage = filters.page || 1;
-      const { listings, cardCount } = await this.extractListings(page, filters.limit);
+      const { listings, cardCount } = await this.extractListings(page, response, filters.limit);
       const pagination = await this.extractPaginationInfo(page, currentPage, cardCount);
 
       // The card selector going stale yields no cards at all, so extractListings
@@ -136,7 +136,7 @@ export abstract class BaseOlxScraper extends PlaywrightScraper<SearchFilters, Se
     return url.toString();
   }
 
-  protected readShippingByUrl(_page: Page): Promise<Record<string, boolean>> {
+  protected readShippingByUrl(_response: Response | null): Promise<Record<string, boolean>> {
     return Promise.resolve({});
   }
 
@@ -151,6 +151,7 @@ export abstract class BaseOlxScraper extends PlaywrightScraper<SearchFilters, Se
 
   private async extractListings(
     page: Page,
+    response: Response | null,
     limit?: number
   ): Promise<{ listings: Listing[]; cardCount: number }> {
     const { listingCard, title, price, location, image, link } = this.domainConfig.selectors.search;
@@ -204,7 +205,10 @@ export abstract class BaseOlxScraper extends PlaywrightScraper<SearchFilters, Se
         }),
       { title, price, location, image, link }
     );
-    const [cards, shippingByUrl] = await Promise.all([cardResult, this.readShippingByUrl(page)]);
+    const [cards, shippingByUrl] = await Promise.all([
+      cardResult,
+      this.readShippingByUrl(response),
+    ]);
 
     const listings: Listing[] = [];
     for (const card of cards) {
@@ -341,7 +345,7 @@ export abstract class BaseOlxScraper extends PlaywrightScraper<SearchFilters, Se
       }
 
       // Navigate to the listing page
-      await page.goto(finalUrl, { waitUntil: 'networkidle' });
+      const response = await page.goto(finalUrl, { waitUntil: 'networkidle' });
 
       if (signal?.aborted) {
         throw new Error('Operation cancelled');
@@ -371,7 +375,7 @@ export abstract class BaseOlxScraper extends PlaywrightScraper<SearchFilters, Se
             ? page.$$eval(detail.images, extractGalleryImages).catch(() => [] as string[])
             : Promise.resolve([] as string[]),
           includeSellerInfo ? this.extractSellerInfo(page) : Promise.resolve(undefined),
-          this.readShippingByUrl(page),
+          this.readShippingByUrl(response),
         ]);
       const detailUrl = new URL(page.url());
       const hasShipping = shippingByUrl[`${detailUrl.origin}${detailUrl.pathname}`];
