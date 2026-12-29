@@ -103,9 +103,16 @@ Search for "telefon" in "warszawa" on OLX Poland with prices between 100-500 PLN
 - `location` (optional): Location filter
 - `minPrice` (optional): Minimum price
 - `maxPrice` (optional): Maximum price
+- `shippingOnly` (optional, OLX.pl only) — Set to `true` for “Tylko z przesyłką”. Omit it or use `false` to include both shipped and pickup-only offers.
 - `page` (default: 1): Page number
 - `limit` (default: 20): Items per page
 - `sortBy` (default: 'relevance'): Sort order ('relevance', 'date', 'price-asc', 'price-desc')
+
+For example, call `searchListings` with these arguments to find Mac mini offers with OLX shipping.
+
+```json
+{ "domain": "olx.pl", "query": "Mac mini 32-1TB", "shippingOnly": true }
+```
 
 ### Listing Details
 
@@ -125,6 +132,10 @@ Show me details for listing "XYZ789" from OLX Poland including images?
 - `listingId` (required): The ID of the listing
 - `includeImages` (default: true): Include the listing's gallery image URLs
 - `includeSellerInfo` (default: true): Include seller information
+
+On OLX.pl, search results and listing details include `hasShipping` when OLX reports whether shipping is available. An omitted field means the status is unknown. This flag covers shipping through OLX, so a seller's private delivery arrangements don't count.
+
+Use the `id` from `searchListings` as `listingId` in `getListingDetails` in the same MCP session so the server can reuse the full listing URL.
 
 ## Development
 
