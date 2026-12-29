@@ -1,18 +1,5 @@
+import type { Listing, OlxPolandSearchFilters, OlxSearchCondition } from '../../core/types.js';
 import { NonRetryableError } from '../base/scraper.interface.js';
-
-export const OLX_SEARCH_CONDITIONS = ['new', 'used', 'damaged', 'refurbished'] as const;
-export type OlxSearchCondition = (typeof OLX_SEARCH_CONDITIONS)[number];
-
-export interface OlxSearchFilterOptions {
-  readonly photosOnly?: boolean;
-  readonly condition?: OlxSearchCondition;
-  readonly sellerType?: 'private' | 'business';
-  readonly distance?: number;
-  readonly postedWithin?: number;
-  readonly negotiableOnly?: boolean;
-  readonly excludePromoted?: boolean;
-  readonly attributes?: Record<string, string | string[]>;
-}
 
 interface CategoryFilterDefinition {
   readonly key: string;
@@ -20,24 +7,46 @@ interface CategoryFilterDefinition {
   readonly numericType?: 'integer' | 'float';
 }
 
-const CONDITION_PARAM = 'search[filter_enum_state][0]';
+const CONDITION_KEYS = ['filter_enum_state', 'filter_enum_condition'];
 const FLOAT_BOUNDARY = /^(filter_float_[a-z0-9_]+):(from|to)$/;
 const FILTER_KEY = /^filter_(?:enum|float|bool)_[a-z0-9_]+$/;
 const NUMERIC_VALUE = /^-?\d+(?:\.\d+)?$/;
 const MILLISECONDS_PER_HOUR = 60 * 60 * 1000;
 
-export function applyOlxSearchFilters(url: URL, filters: OlxSearchFilterOptions): void {
+export function applyOlxSearchFilters(
+  url: URL,
+  filters: OlxPolandSearchFilters,
+  categoryFilters?: readonly CategoryFilterDefinition[]
+): void {
   if (filters.photosOnly) url.searchParams.set('search[photos]', '1');
-  if (filters.condition) url.searchParams.set(CONDITION_PARAM, filters.condition);
+  if (filters.condition) {
+    const key = resolveConditionKey(filters.condition, categoryFilters);
+    url.searchParams.set(`search[${key}][0]`, filters.condition);
+  }
   if (filters.sellerType) url.searchParams.set('search[private_business]', filters.sellerType);
   if (filters.distance !== undefined)
     url.searchParams.set('search[dist]', String(filters.distance));
 }
 
+function resolveConditionKey(
+  condition: OlxSearchCondition,
+  categoryFilters?: readonly CategoryFilterDefinition[]
+): string {
+  if (categoryFilters === undefined) return 'filter_enum_state';
+
+  const key = CONDITION_KEYS.find(key =>
+    categoryFilters.some(
+      filter => filter.key === key && filter.values.some(choice => choice.value === condition)
+    )
+  );
+  if (!key) throw new NonRetryableError(`Category does not offer condition "${condition}"`);
+  return key;
+}
+
 /** Use only filter keys and enumerated values offered by the resolved category. */
 export function applyOlxCategoryFilters(
   url: URL,
-  attributes: NonNullable<OlxSearchFilterOptions['attributes']>,
+  attributes: NonNullable<OlxPolandSearchFilters['attributes']>,
   definitions: readonly CategoryFilterDefinition[]
 ): void {
   const filters = new Map(definitions.map(filter => [filter.key, filter]));
@@ -126,14 +135,10 @@ function setAttributeParam(params: URLSearchParams, key: string, value: string):
   params.set(key, value);
 }
 
-interface LocalFilterFields {
-  readonly createdAt?: Date | undefined;
-  readonly negotiable?: boolean | undefined;
-  readonly isPromoted?: boolean | undefined;
-}
+type LocalFilterFields = Pick<Listing, 'createdAt' | 'negotiable' | 'isPromoted'>;
 
 export function createOlxListingPredicate(
-  { postedWithin, negotiableOnly, excludePromoted }: OlxSearchFilterOptions,
+  { postedWithin, negotiableOnly, excludePromoted }: OlxPolandSearchFilters,
   now: number = Date.now()
 ): ((listing: LocalFilterFields) => boolean) | undefined {
   if (postedWithin === undefined && !negotiableOnly && !excludePromoted) return undefined;

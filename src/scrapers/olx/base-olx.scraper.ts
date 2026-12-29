@@ -61,7 +61,7 @@ export abstract class BaseOlxScraper extends PlaywrightScraper<SearchFilters, Se
 
   private async performSearch(filters: SearchFilters, signal?: AbortSignal): Promise<SearchResult> {
     return await this.withPage(async page => {
-      const searchUrl = this.buildSearchUrl(filters);
+      const searchUrl = await this.prepareSearchUrl(page, filters, signal);
 
       const response = await page.goto(searchUrl, { waitUntil: 'networkidle' });
       await this.waitForSearchResults(page);
@@ -71,7 +71,12 @@ export abstract class BaseOlxScraper extends PlaywrightScraper<SearchFilters, Se
       }
 
       const currentPage = filters.page || 1;
-      const { listings, cardCount } = await this.extractListings(page, response, filters.limit);
+      const { listings, cardCount } = await this.extractListings(
+        page,
+        response,
+        filters.limit,
+        this.searchListingPredicate(filters)
+      );
       const pagination = await this.extractPaginationInfo(page, currentPage, cardCount);
 
       // The card selector going stale yields no cards at all, so extractListings
@@ -96,6 +101,20 @@ export abstract class BaseOlxScraper extends PlaywrightScraper<SearchFilters, Se
         ...pagination,
       };
     }, signal);
+  }
+
+  protected prepareSearchUrl(
+    _page: Page,
+    filters: SearchFilters,
+    _signal?: AbortSignal
+  ): string | Promise<string> {
+    return this.buildSearchUrl(filters);
+  }
+
+  protected searchListingPredicate(
+    _filters: SearchFilters
+  ): ((listing: Listing) => boolean) | undefined {
+    return undefined;
   }
 
   protected buildSearchUrl(filters: SearchFilters): string {
@@ -157,7 +176,8 @@ export abstract class BaseOlxScraper extends PlaywrightScraper<SearchFilters, Se
   private async extractListings(
     page: Page,
     response: Response | null,
-    limit?: number
+    limit?: number,
+    matches?: (listing: Listing) => boolean
   ): Promise<{ listings: Listing[]; cardCount: number }> {
     const { listingCard, title, price, location, image, link } = this.domainConfig.selectors.search;
 
@@ -216,6 +236,7 @@ export abstract class BaseOlxScraper extends PlaywrightScraper<SearchFilters, Se
     ]);
 
     const listings: Listing[] = [];
+    let parsedCard = false;
     for (const card of cards) {
       // A listing without these two is not addressable, so it cannot be returned.
       if (!card.title || !card.relativeUrl) continue;
@@ -230,8 +251,8 @@ export abstract class BaseOlxScraper extends PlaywrightScraper<SearchFilters, Se
       }
 
       const id = this.extractListingId(card.relativeUrl);
-      this.rememberUrl(id, url.href);
-      listings.push({
+      parsedCard = true;
+      const listing: Listing = {
         id,
         title: card.title,
         price: card.price || undefined,
@@ -239,15 +260,18 @@ export abstract class BaseOlxScraper extends PlaywrightScraper<SearchFilters, Se
         imageUrl: card.imageUrl || undefined,
         url: url.href,
         ...metadataByUrl.get(`${url.origin}${url.pathname}`),
-      });
+      };
+      if (matches && !matches(listing)) continue;
+
+      this.rememberUrl(id, url.href);
+      listings.push(listing);
 
       if (limit !== undefined && listings.length >= limit) break;
     }
 
-    // Cards on the page but none parsed means the per-field selectors no longer
-    // match. Returning [] would be indistinguishable from a search that
-    // genuinely found nothing, which is how stale selectors ship unnoticed.
-    if (cards.length > 0 && listings.length === 0) {
+    // Track parsing independently of local filters so an empty filtered page
+    // remains distinct from stale selectors.
+    if (cards.length > 0 && !parsedCard) {
       throw new NonRetryableError(
         `Found ${cards.length} listing cards on ${this.domainConfig.domain} but extracted none — ` +
           `the "${title}" or "${link}" selector is likely stale.`

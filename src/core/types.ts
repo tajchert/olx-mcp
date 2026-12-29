@@ -122,7 +122,21 @@ export interface SellerInfo {
   readonly memberSince?: Date | undefined;
 }
 
-export interface SearchFilters {
+export const OLX_SEARCH_CONDITIONS = ['new', 'used', 'damaged', 'refurbished'] as const;
+export type OlxSearchCondition = (typeof OLX_SEARCH_CONDITIONS)[number];
+
+export interface OlxPolandSearchFilters {
+  readonly photosOnly?: boolean;
+  readonly condition?: OlxSearchCondition;
+  readonly sellerType?: 'private' | 'business';
+  readonly distance?: number;
+  readonly postedWithin?: number;
+  readonly negotiableOnly?: boolean;
+  readonly excludePromoted?: boolean;
+  readonly attributes?: Record<string, string | string[]>;
+}
+
+export interface SearchFilters extends OlxPolandSearchFilters {
   readonly domain: OlxDomain;
   readonly query?: string | undefined;
   readonly category?: CategoryId | undefined;
