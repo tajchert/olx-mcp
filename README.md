@@ -256,6 +256,8 @@ npm version patch   # or minor/major; creates the version commit + v-tag
 git push origin main --follow-tags
 ```
 
+The workflow needs an `NPM_TOKEN` repository secret that can publish `@mtajchert/olx-mcp`.
+
 Do **not** run `npm publish` manually — CI publishes on the tag push, so a local
 publish always fails with "cannot publish over previously published versions".
 Verify with `gh run list` (green "Release" run) and `gh release view vX.Y.Z`.

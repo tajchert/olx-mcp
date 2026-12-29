@@ -103,6 +103,11 @@ async function main() {
       const { address, port } = http.address;
       const shownHost = address.includes(':') ? `[${address}]` : address;
       console.error(`OLX MCP Server listening on http://${shownHost}:${port}${MCP_PATH}`);
+      if (options.allowedHosts.length === 0) {
+        console.error(
+          'Warning: Host checks are off and the server has no authentication. Set --allowed-hosts and keep it on a private network.'
+        );
+      }
     } else {
       // Create and connect STDIO transport
       await server.connect(new StdioServerTransport());
