@@ -91,7 +91,7 @@ for example in a separate container, start it with the
 transport:
 
 ```bash
-npx olx-mcp --transport http --port 3000
+npx -y @mtajchert/olx-mcp --transport http --port 3000
 # MCP endpoint: http://127.0.0.1:3000/mcp   health check: http://127.0.0.1:3000/health
 ```
 
