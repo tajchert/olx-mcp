@@ -1,4 +1,6 @@
 import type { ListingAttribute, ListingMetadata } from '../../core/types.js';
+import type { ListingMetadataMatch } from './base-olx.scraper.js';
+import { getDomainConfig } from './domain-config.js';
 import { parseOlxState } from './olx-state.js';
 
 interface OlxAdParam {
@@ -40,6 +42,9 @@ const readString = (value: unknown) =>
   typeof value === 'string' && value.trim() ? value : undefined;
 
 const readBoolean = (value: unknown) => (typeof value === 'boolean' ? value : undefined);
+
+const OLX_LISTING_PATH = /^\/(?:d\/)?oferta\/[^/]+-ID([A-Za-z0-9]+)\.html$/;
+const OLX_PL_ORIGIN = getDomainConfig('olx.pl').baseUrl;
 
 function readDate(value: unknown): Date | undefined {
   if (
@@ -136,11 +141,11 @@ function readMetadata(ad: OlxAd, includeSellerInfo: boolean): ListingMetadata {
 export function extractListingMetadataByUrl(
   html: string,
   includeSellerInfo = true
-): ReadonlyMap<string, ListingMetadata> {
+): ReadonlyMap<string, ListingMetadataMatch> {
   const state = parseOlxState(html) as OlxListingState | undefined;
   const ads = state?.listing?.listing?.ads;
   const isSearch = Array.isArray(ads);
-  const metadataByUrl = new Map<string, ListingMetadata>();
+  const metadataByUrl = new Map<string, ListingMetadataMatch>();
 
   for (const ad of isSearch ? ads : [state?.ad?.ad]) {
     if (typeof ad?.url !== 'string') continue;
@@ -154,7 +159,7 @@ export function extractListingMetadataByUrl(
 
     const key = `${url.origin}${url.pathname}`;
     const metadata = readMetadata(ad, includeSellerInfo);
-    metadataByUrl.set(key, { ...metadataByUrl.get(key), ...metadata });
+    metadataByUrl.set(key, { metadata: { ...metadataByUrl.get(key)?.metadata, ...metadata } });
 
     // Partner search cards can link directly to the external ad.
     if (!isSearch || typeof ad.externalUrl !== 'string') continue;
@@ -168,7 +173,16 @@ export function extractListingMetadataByUrl(
         continue;
       }
       const externalKey = `${external.origin}${external.pathname}`;
-      metadataByUrl.set(externalKey, { ...metadataByUrl.get(externalKey), ...metadata });
+      const previous = metadataByUrl.get(externalKey);
+      const expectedId = url.pathname.match(OLX_LISTING_PATH)?.[1];
+      const canonical =
+        expectedId && url.origin === OLX_PL_ORIGIN && !url.username && !url.password
+          ? { url: key, expectedId }
+          : previous?.canonical;
+      metadataByUrl.set(externalKey, {
+        metadata: { ...previous?.metadata, ...metadata },
+        canonical,
+      });
     } catch {
       // The associated OLX URL is still usable.
     }

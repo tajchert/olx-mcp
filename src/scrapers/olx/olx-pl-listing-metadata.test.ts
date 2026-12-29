@@ -7,7 +7,7 @@ import {
   resetPlaywrightMocks,
   setupOLXScrapingMocks,
 } from '../../../tests/mocks/playwright.mock.js';
-import { assertIsSuccess } from '../../../tests/utils/test-helpers.js';
+import { assertIsError, assertIsSuccess } from '../../../tests/utils/test-helpers.js';
 import { OLXPLScraper } from './olx-pl.scraper.js';
 
 describe('OLX Poland listing metadata', () => {
@@ -157,7 +157,7 @@ describe('OLX Poland listing metadata', () => {
     });
   });
 
-  it('joins partner search cards by external URL origin and path', async () => {
+  it('joins partner cards by external URL and fetches their details from the canonical OLX URL', async () => {
     const url = 'https://www.olx.pl/d/oferta/skoda-CID5-ID1dyeau.html';
     const externalPath = '/osobowe/oferta/skoda-ID6IloAr.html';
     const externalUrl = `https://www.otomoto.pl${externalPath}`;
@@ -171,7 +171,7 @@ describe('OLX Poland listing metadata', () => {
         listing: {
           ads: [
             {
-              url,
+              url: `${url}?source=listing`,
               externalUrl,
               isBusiness: true,
               createdTime,
@@ -198,6 +198,58 @@ describe('OLX Poland listing metadata', () => {
     }
     expect(otherCard).not.toHaveProperty('priceValue');
     expect(mockPage.goto).toHaveBeenCalledTimes(1);
+    expect(externalCard).toMatchObject({ id: '6IloAr', url: `${externalUrl}?reason=search` });
+
+    withState({ ad: { ad: { url, itemCondition: 'Uszkodzone' } } });
+    mockPage.url.mockReturnValue(`${url}?source=details`);
+
+    const details = await scraper.getListingDetails(externalCard!.id);
+    assertIsSuccess(details);
+    expect(mockPage.goto.mock.calls.at(-1)?.[0]).toBe(url);
+    expect(details.data).toMatchObject({ id: externalCard!.id, condition: 'damaged', url });
+    expect(details.data).not.toHaveProperty('canonical');
+  });
+
+  it.each([
+    'https://www.olx.pl/d/oferta/skoda-CID5-IDdifferent.html',
+    'https://www.olx.pl/d/oferta/skoda-CID5-ID1dyeau.html/another-page',
+    'https://other.invalid/d/oferta/skoda-CID5-ID1dyeau.html',
+  ])('rejects a partner detail page that resolves to %s', async redirectedUrl => {
+    const url = 'https://www.olx.pl/d/oferta/skoda-CID5-ID1dyeau.html';
+    const externalUrl = 'https://www.otomoto.pl/osobowe/oferta/skoda-ID6IloAr.html';
+    mockPage.$$eval.mockResolvedValueOnce([{ title: 'OTOMOTO card', relativeUrl: externalUrl }]);
+    withState({ listing: { listing: { ads: [{ url, externalUrl }] } } });
+
+    const searchResult = await scraper.scrape(search);
+    assertIsSuccess(searchResult);
+
+    mockPage.url.mockReturnValue(redirectedUrl);
+    const result = await scraper.getListingDetails(searchResult.data.listings[0]!.id);
+    assertIsError(result);
+    expect(result.error.message).toBe('Could not verify the OLX listing for ID 6IloAr');
+    expect(mockPage.goto.mock.calls.at(-1)?.[0]).toBe(url);
+  });
+
+  it('does not navigate to a partner URL without a trusted canonical match', async () => {
+    const externalUrl = 'https://www.otomoto.pl/osobowe/oferta/skoda-ID6IloAr.html';
+    mockPage.$$eval.mockResolvedValue([{ title: 'OTOMOTO card', relativeUrl: externalUrl }]);
+    withState({
+      listing: {
+        listing: {
+          ads: [{ url: 'https://other.invalid/d/oferta/skoda-CID5-ID1dyeau.html', externalUrl }],
+        },
+      },
+    });
+
+    const searchResult = await scraper.scrape(search);
+    assertIsSuccess(searchResult);
+
+    mockPage.$$eval.mockResolvedValue(externalUrl);
+    const result = await scraper.getListingDetails(searchResult.data.listings[0]!.id);
+    assertIsError(result);
+    expect(result.error.message).toContain('Listing with ID 6IloAr not found');
+    const detailAttempts = mockPage.goto.mock.calls.slice(1).map(([url]) => url);
+    expect(new Set(detailAttempts)).toEqual(new Set(['https://www.olx.pl/oferty/q-6IloAr/']));
   });
 
   it.each([true, false])('respects includeSellerInfo=%s on details', async includeSellerInfo => {

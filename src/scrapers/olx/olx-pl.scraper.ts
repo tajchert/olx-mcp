@@ -1,7 +1,7 @@
 import { Browser, Page, Response } from 'playwright';
-import { ListingDetailsOptions, ListingMetadata, SearchFilters } from '../../core/types.js';
+import { ListingDetailsOptions, SearchFilters } from '../../core/types.js';
 import { NonRetryableError } from '../base/scraper.interface.js';
-import { BaseOlxScraper } from './base-olx.scraper.js';
+import { BaseOlxScraper, type ListingMetadataMatch } from './base-olx.scraper.js';
 import {
   categoryFiltersFromState,
   fetchOlxCategoryState,
@@ -70,10 +70,14 @@ export class OLXPLScraper extends BaseOlxScraper {
     return createOlxListingPredicate(filters);
   }
 
+  protected override allowsListingNavigation(url: URL): boolean {
+    return url.origin === this.domainConfig.baseUrl && !url.username && !url.password;
+  }
+
   protected override async readListingMetadataByUrl(
     response: Response | null,
     options: ListingDetailsOptions = {}
-  ): Promise<ReadonlyMap<string, ListingMetadata>> {
+  ): Promise<ReadonlyMap<string, ListingMetadataMatch>> {
     if (!response) return new Map();
     const html = await response.text().catch(() => undefined);
     return html ? extractListingMetadataByUrl(html, options.includeSellerInfo) : new Map();
