@@ -10,6 +10,7 @@ interface OlxAdParam {
 
 interface OlxAd {
   url?: unknown;
+  externalUrl?: unknown;
   price?: {
     free?: unknown;
     regularPrice?: { value?: unknown; currencyCode?: unknown; negotiable?: unknown };
@@ -138,9 +139,10 @@ export function extractListingMetadataByUrl(
 ): ReadonlyMap<string, ListingMetadata> {
   const state = parseOlxState(html) as OlxListingState | undefined;
   const ads = state?.listing?.listing?.ads;
+  const isSearch = Array.isArray(ads);
   const metadataByUrl = new Map<string, ListingMetadata>();
 
-  for (const ad of Array.isArray(ads) ? ads : [state?.ad?.ad]) {
+  for (const ad of isSearch ? ads : [state?.ad?.ad]) {
     if (typeof ad?.url !== 'string') continue;
 
     let url: URL;
@@ -151,7 +153,25 @@ export function extractListingMetadataByUrl(
     }
 
     const key = `${url.origin}${url.pathname}`;
-    metadataByUrl.set(key, { ...metadataByUrl.get(key), ...readMetadata(ad, includeSellerInfo) });
+    const metadata = readMetadata(ad, includeSellerInfo);
+    metadataByUrl.set(key, { ...metadataByUrl.get(key), ...metadata });
+
+    // Partner search cards can link directly to the external ad.
+    if (!isSearch || typeof ad.externalUrl !== 'string') continue;
+    try {
+      const external = new URL(ad.externalUrl);
+      if (
+        (external.protocol !== 'https:' && external.protocol !== 'http:') ||
+        external.username ||
+        external.password
+      ) {
+        continue;
+      }
+      const externalKey = `${external.origin}${external.pathname}`;
+      metadataByUrl.set(externalKey, { ...metadataByUrl.get(externalKey), ...metadata });
+    } catch {
+      // The associated OLX URL is still usable.
+    }
   }
   return metadataByUrl;
 }

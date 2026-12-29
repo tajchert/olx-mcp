@@ -157,6 +157,49 @@ describe('OLX Poland listing metadata', () => {
     });
   });
 
+  it('joins partner search cards by external URL origin and path', async () => {
+    const url = 'https://www.olx.pl/d/oferta/skoda-CID5-ID1dyeau.html';
+    const externalPath = '/osobowe/oferta/skoda-ID6IloAr.html';
+    const externalUrl = `https://www.otomoto.pl${externalPath}`;
+    mockPage.$$eval.mockResolvedValueOnce([
+      { title: 'OTOMOTO card', relativeUrl: `${externalUrl}?reason=search` },
+      { title: 'OLX card', relativeUrl: url },
+      { title: 'Other card', relativeUrl: `https://other.invalid${externalPath}` },
+    ]);
+    withState({
+      listing: {
+        listing: {
+          ads: [
+            {
+              url,
+              externalUrl,
+              isBusiness: true,
+              createdTime,
+              price: { regularPrice: { value: 100000, currencyCode: 'PLN' } },
+              params: [{ key: 'condition', value: 'Nieuszkodzony', normalizedValue: 'notdamaged' }],
+            },
+          ],
+        },
+      },
+    });
+
+    const result = await scraper.scrape(search);
+
+    assertIsSuccess(result);
+    const [externalCard, canonicalCard, otherCard] = result.data.listings;
+    for (const card of [externalCard, canonicalCard]) {
+      expect(card).toMatchObject({
+        priceValue: 100000,
+        currency: 'PLN',
+        isBusiness: true,
+        createdAt: new Date(createdTime),
+        condition: 'notdamaged',
+      });
+    }
+    expect(otherCard).not.toHaveProperty('priceValue');
+    expect(mockPage.goto).toHaveBeenCalledTimes(1);
+  });
+
   it.each([true, false])('respects includeSellerInfo=%s on details', async includeSellerInfo => {
     withState({
       ad: {
@@ -190,7 +233,11 @@ describe('OLX Poland listing metadata', () => {
   });
 
   it('omits metadata when the ad in the detail state belongs to another listing', async () => {
-    withState({ ad: { ad: { url: 'https://www.olx.pl/another-ad', isBusiness: true } } });
+    withState({
+      ad: {
+        ad: { url: 'https://www.olx.pl/another-ad', externalUrl: detailUrl, isBusiness: true },
+      },
+    });
 
     const result = await scraper.getListingDetails(listingId);
     assertIsSuccess(result);
