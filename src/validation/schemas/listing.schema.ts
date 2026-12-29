@@ -71,6 +71,30 @@ export const ListingSchema = z.object({
   publishedAt: z.date().optional(),
   description: z.string().optional(),
   hasShipping: z.boolean().optional(),
+  priceValue: z.number().finite().nonnegative().optional(),
+  currency: z.string().optional(),
+  negotiable: z.boolean().optional(),
+  condition: z.string().optional(),
+  createdAt: z.date().optional(),
+  refreshedAt: z.date().optional(),
+  expiresAt: z.date().optional(),
+  isBusiness: z.boolean().optional(),
+  isPromoted: z.boolean().optional(),
+  sellerMemberSince: z.date().optional(),
+  sellerLastSeen: z.date().optional(),
+  sellerPaidDelivery: z.boolean().optional(),
+  shippingBasePrice: z.number().finite().nonnegative().optional(),
+  photoCount: z.number().int().nonnegative().optional(),
+  attributes: z
+    .array(
+      z.object({
+        key: z.string(),
+        value: z.union([z.string(), z.array(z.string())]),
+        label: z.string().optional(),
+        valueLabel: z.string().optional(),
+      })
+    )
+    .optional(),
   seller: z
     .object({
       name: z.string().optional(),

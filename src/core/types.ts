@@ -74,7 +74,34 @@ export interface DomainUrlPatterns {
   readonly pageParam: string;
 }
 
-export interface Listing {
+export interface ListingAttribute {
+  readonly key: string;
+  readonly value: string | readonly string[];
+  readonly label?: string | undefined;
+  readonly valueLabel?: string | undefined;
+}
+
+export interface ListingMetadata {
+  readonly hasShipping?: boolean | undefined;
+  readonly priceValue?: number | undefined;
+  readonly currency?: string | undefined;
+  readonly negotiable?: boolean | undefined;
+  readonly condition?: string | undefined;
+  readonly createdAt?: Date | undefined;
+  readonly refreshedAt?: Date | undefined;
+  readonly expiresAt?: Date | undefined;
+  readonly isBusiness?: boolean | undefined;
+  readonly isPromoted?: boolean | undefined;
+  readonly sellerMemberSince?: Date | undefined;
+  readonly sellerLastSeen?: Date | undefined;
+  readonly sellerPaidDelivery?: boolean | undefined;
+  /** OLX Poland's base shipping price in PLN. */
+  readonly shippingBasePrice?: number | undefined;
+  readonly photoCount?: number | undefined;
+  readonly attributes?: readonly ListingAttribute[] | undefined;
+}
+
+export interface Listing extends ListingMetadata {
   readonly id: ListingId;
   readonly title: string;
   readonly price?: string | undefined;
@@ -86,7 +113,6 @@ export interface Listing {
   readonly publishedAt?: Date | undefined;
   readonly description?: string | undefined;
   readonly seller?: SellerInfo | undefined;
-  readonly hasShipping?: boolean | undefined;
 }
 
 export interface SellerInfo {

@@ -4,6 +4,7 @@ import {
   SearchFilters,
   SearchResult,
   Listing,
+  ListingMetadata,
   Result,
   createResult,
   createError,
@@ -136,8 +137,11 @@ export abstract class BaseOlxScraper extends PlaywrightScraper<SearchFilters, Se
     return url.toString();
   }
 
-  protected readShippingByUrl(_response: Response | null): Promise<Record<string, boolean>> {
-    return Promise.resolve({});
+  protected readListingMetadataByUrl(
+    _response: Response | null,
+    _options?: ListingDetailsOptions
+  ): Promise<ReadonlyMap<string, ListingMetadata>> {
+    return Promise.resolve(new Map());
   }
 
   private async waitForSearchResults(page: Page): Promise<void> {
@@ -205,9 +209,9 @@ export abstract class BaseOlxScraper extends PlaywrightScraper<SearchFilters, Se
         }),
       { title, price, location, image, link }
     );
-    const [cards, shippingByUrl] = await Promise.all([
+    const [cards, metadataByUrl] = await Promise.all([
       cardResult,
-      this.readShippingByUrl(response),
+      this.readListingMetadataByUrl(response),
     ]);
 
     const listings: Listing[] = [];
@@ -226,8 +230,6 @@ export abstract class BaseOlxScraper extends PlaywrightScraper<SearchFilters, Se
 
       const id = this.extractListingId(card.relativeUrl);
       this.rememberUrl(id, url.href);
-      const hasShipping = shippingByUrl[`${url.origin}${url.pathname}`];
-
       listings.push({
         id,
         title: card.title,
@@ -235,7 +237,7 @@ export abstract class BaseOlxScraper extends PlaywrightScraper<SearchFilters, Se
         location: card.location || undefined,
         imageUrl: card.imageUrl || undefined,
         url: url.href,
-        ...(hasShipping !== undefined ? { hasShipping } : {}),
+        ...metadataByUrl.get(`${url.origin}${url.pathname}`),
       });
 
       if (limit !== undefined && listings.length >= limit) break;
@@ -356,7 +358,7 @@ export abstract class BaseOlxScraper extends PlaywrightScraper<SearchFilters, Se
       // normalization happens once here so the branches below stay uniform.
       const includeImages = options.includeImages ?? true;
       const includeSellerInfo = options.includeSellerInfo ?? true;
-      const [title, price, description, location, images, seller, shippingByUrl] =
+      const [title, price, description, location, images, seller, metadataByUrl] =
         await Promise.all([
           readText(page, detail.title),
           // Read through the extractor rather than readOptionalText: the price
@@ -375,10 +377,13 @@ export abstract class BaseOlxScraper extends PlaywrightScraper<SearchFilters, Se
             ? page.$$eval(detail.images, extractGalleryImages).catch(() => [] as string[])
             : Promise.resolve([] as string[]),
           includeSellerInfo ? this.extractSellerInfo(page) : Promise.resolve(undefined),
-          this.readShippingByUrl(response),
+          this.readListingMetadataByUrl(response, options),
         ]);
       const detailUrl = new URL(page.url());
-      const hasShipping = shippingByUrl[`${detailUrl.origin}${detailUrl.pathname}`];
+      const metadata =
+        this.extractListingId(detailUrl.pathname) === listingId
+          ? metadataByUrl.get(`${detailUrl.origin}${detailUrl.pathname}`)
+          : undefined;
 
       return {
         id: listingId,
@@ -393,7 +398,7 @@ export abstract class BaseOlxScraper extends PlaywrightScraper<SearchFilters, Se
         images: includeImages && images.length > 0 ? images : undefined,
         url: finalUrl,
         seller,
-        ...(hasShipping !== undefined ? { hasShipping } : {}),
+        ...metadata,
       };
     }, signal);
   }
