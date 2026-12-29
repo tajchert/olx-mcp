@@ -71,6 +71,18 @@ const state = {
   },
 };
 
+const emptyEnumFilters = {
+  filter_enum_vin: [{ type: 'input', label: 'VIN', values: [], options: [{ categories: [84] }] }],
+  filter_enum_compatibility_list: [
+    {
+      type: 'dynamicmultichoice',
+      label: 'Lista kompatybilności',
+      values: [],
+      options: [{ categories: [84] }],
+    },
+  ],
+};
+
 const stateHtml = (value: unknown) =>
   `<script id="olx-init-config">\nwindow.__PRERENDERED_STATE__ = ${JSON.stringify(JSON.stringify(value))};\n</script>`;
 
@@ -126,6 +138,11 @@ describe('OLX category catalog', () => {
     ]);
     expect(categoryFiltersFromState(state, '20')).toEqual([]);
     expect(categoryFiltersFromState(undefined)).toEqual([]);
+  });
+
+  it('omits enum filters without selectable values', () => {
+    const listing = { filters: { data: emptyEnumFilters } };
+    expect(categoryFiltersFromState({ listing }, '84')).toEqual([]);
   });
 });
 

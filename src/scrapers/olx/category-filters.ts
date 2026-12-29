@@ -101,6 +101,9 @@ export const categoryFiltersFromState = (
         const value = choice?.['value'];
         return typeof label === 'string' && typeof value === 'string' ? [{ label, value }] : [];
       });
+      // Search accepts enum values only when OLX lists them in the catalog.
+      if (key.startsWith('filter_enum_') && values.length === 0) continue;
+
       // OLX enables checkbox filters only when the query parameter is exactly 1.
       if (type === 'checkbox' && key.startsWith('filter_bool_') && values.length === 0) {
         values.push({ label, value: '1' });
