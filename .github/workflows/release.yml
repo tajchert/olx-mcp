@@ -11,6 +11,7 @@ permissions:
 
 jobs:
   release:
+    needs: test-package
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
@@ -19,7 +20,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
           registry-url: 'https://registry.npmjs.org'
 
@@ -51,7 +52,7 @@ jobs:
             ## Installation
 
             ```bash
-            npm install -g olx-mcp
+            npm install -g @mtajchert/olx-mcp
             ```
 
             ## Claude Desktop Configuration
@@ -84,7 +85,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
 
       - name: Install dependencies
@@ -100,6 +101,6 @@ jobs:
 
       - name: Test global installation
         run: |
-          npm install -g ./olx-mcp-*.tgz
+          npm install -g ./mtajchert-olx-mcp-*.tgz
           which olx-mcp
           olx-mcp --version || echo "Binary installed successfully"

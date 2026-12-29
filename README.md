@@ -4,6 +4,8 @@ Why search for e-waste in your area by yourself if Claude can do it for you?
 
 100% AI slop.
 
+This is a maintained fork of [l-margiela/olx-mcp](https://github.com/l-margiela/olx-mcp), published on npm as `@mtajchert/olx-mcp`. It adds richer OLX Poland search and accepts contributions while upstream is quiet.
+
 ## Features
 
 - 🌍 **Multi-Domain Support**: Search across 5 OLX domains (Portugal, Poland, Bulgaria, Romania, Ukraine)
@@ -30,7 +32,7 @@ Why search for e-waste in your area by yourself if Claude can do it for you?
   "mcpServers": {
     "olx-mcp": {
       "command": "npx",
-      "args": ["olx-mcp"]
+      "args": ["-y", "@mtajchert/olx-mcp"]
     }
   }
 }
@@ -43,7 +45,7 @@ Why search for e-waste in your area by yourself if Claude can do it for you?
 If you prefer to install globally:
 
 ```bash
-npm install -g olx-mcp
+npm install -g @mtajchert/olx-mcp
 ```
 
 Then use this config:
@@ -61,7 +63,7 @@ Then use this config:
 ### 📦 Development: From Source
 
 ```bash
-git clone https://github.com/l-margiela/olx-mcp.git
+git clone https://github.com/tajchert/olx-mcp.git
 cd olx-mcp
 npm install
 npm run build
