@@ -150,7 +150,8 @@ export function extractListingMetadataByUrl(
       continue;
     }
 
-    metadataByUrl.set(`${url.origin}${url.pathname}`, readMetadata(ad, includeSellerInfo));
+    const key = `${url.origin}${url.pathname}`;
+    metadataByUrl.set(key, { ...metadataByUrl.get(key), ...readMetadata(ad, includeSellerInfo) });
   }
   return metadataByUrl;
 }

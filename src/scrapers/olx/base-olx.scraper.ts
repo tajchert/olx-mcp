@@ -23,6 +23,7 @@ import {
 
 export abstract class BaseOlxScraper extends PlaywrightScraper<SearchFilters, SearchResult> {
   private static readonly URL_CACHE_LIMIT = 2000;
+  private static readonly LISTING_ID_PATTERN = /ID([A-Za-z0-9]+)\.html/;
 
   protected readonly domainConfig: DomainConfig;
   private readonly urlCache = new Map<string, string>(); // Maps listing ID to full URL
@@ -295,7 +296,7 @@ export abstract class BaseOlxScraper extends PlaywrightScraper<SearchFilters, Se
 
   /** Every domain encodes the id the same way: .../slug-ID<id>.html */
   protected extractListingId(url: string): ListingId {
-    const match = url.match(/ID([A-Za-z0-9]+)\.html/);
+    const match = url.match(BaseOlxScraper.LISTING_ID_PATTERN);
     if (match?.[1]) return match[1] as ListingId;
 
     // No id in the href (promoted and redirect cards). Derive one from the URL
@@ -380,8 +381,14 @@ export abstract class BaseOlxScraper extends PlaywrightScraper<SearchFilters, Se
           this.readListingMetadataByUrl(response, options),
         ]);
       const detailUrl = new URL(page.url());
+      const resolvedId = detailUrl.pathname.match(BaseOlxScraper.LISTING_ID_PATTERN)?.[1];
+      // Cards without an embedded ID use a cached link to reach the actual ad.
+      const followsCachedLink =
+        cachedUrl !== undefined &&
+        !BaseOlxScraper.LISTING_ID_PATTERN.test(cachedUrl) &&
+        detailUrl.origin === this.domainConfig.baseUrl;
       const metadata =
-        this.extractListingId(detailUrl.pathname) === listingId
+        resolvedId === listingId || followsCachedLink
           ? metadataByUrl.get(`${detailUrl.origin}${detailUrl.pathname}`)
           : undefined;
 

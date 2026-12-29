@@ -128,6 +128,35 @@ describe('OLX Poland listing metadata', () => {
     expect(second).not.toHaveProperty('currency');
   });
 
+  it('keeps known fields when a second result for the same URL is partial', async () => {
+    const url = 'https://www.olx.pl/anuncios/iphone-13-pro-max-ID123.html';
+    withState({
+      listing: {
+        listing: {
+          ads: [
+            {
+              url,
+              delivery: { rock: { active: true } },
+              price: { regularPrice: { value: 800, negotiable: true } },
+            },
+            {
+              url: `${url}?reason=promoted`,
+              price: { regularPrice: { negotiable: false } },
+            },
+          ],
+        },
+      },
+    });
+
+    const result = await scraper.scrape(search);
+    assertIsSuccess(result);
+    expect(result.data.listings[0]).toMatchObject({
+      hasShipping: true,
+      priceValue: 800,
+      negotiable: false,
+    });
+  });
+
   it.each([true, false])('respects includeSellerInfo=%s on details', async includeSellerInfo => {
     withState({
       ad: {
@@ -176,5 +205,22 @@ describe('OLX Poland listing metadata', () => {
     const result = await scraper.getListingDetails(listingId);
     assertIsSuccess(result);
     expect(result.data).not.toHaveProperty('isBusiness');
+  });
+
+  it('reads metadata when a cached card without an OLX ID redirects to its ad', async () => {
+    mockPage.$$eval.mockResolvedValueOnce([
+      { title: 'Promoted listing', relativeUrl: '/promoted/redirect?ad=123' },
+    ]);
+
+    const searchResult = await scraper.scrape(search);
+    assertIsSuccess(searchResult);
+    const [card] = searchResult.data.listings;
+    expect(card?.id).toMatch(/^u/);
+
+    withState({ ad: { ad: { url: detailUrl, delivery: { rock: { active: false } } } } });
+    const result = await scraper.getListingDetails(card!.id);
+    assertIsSuccess(result);
+    expect(mockPage.goto.mock.calls.at(-1)?.[0]).toBe(card!.url);
+    expect(result.data).toMatchObject({ id: card!.id, hasShipping: false });
   });
 });
