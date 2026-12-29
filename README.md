@@ -1,22 +1,45 @@
 # OLX MCP Server
 
+[![npm](https://img.shields.io/npm/v/@mtajchert/olx-mcp)](https://www.npmjs.com/package/@mtajchert/olx-mcp) [![CI](https://github.com/tajchert/olx-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/tajchert/olx-mcp/actions/workflows/ci.yml)
+
 Why search for e-waste in your area by yourself if Claude can do it for you?
 
 100% AI slop.
 
-This is a maintained fork of [l-margiela/olx-mcp](https://github.com/l-margiela/olx-mcp), published on npm as `@mtajchert/olx-mcp`. It adds richer OLX Poland search and accepts contributions while upstream is quiet.
+This is a maintained fork of [l-margiela/olx-mcp](https://github.com/l-margiela/olx-mcp), published on npm as `@mtajchert/olx-mcp`. The original `olx-mcp` package doesn't include these additions:
+
+- OLX Poland category filters, shipping search and richer listing data
+- An optional HTTP transport, contributed by [Chugaister](https://github.com/l-margiela/olx-mcp/pull/4)
+- A newer Playwright that installs on current Node releases
 
 ## Features
 
 - 🌍 **Multi-Domain Support**: Search across 5 OLX domains (Portugal, Poland, Bulgaria, Romania, Ukraine)
 - 🔍 **Search Listings**: Search with filters for category, location, price range, and sorting
-- **OLX Poland** — Discover category filters, search by product attributes and compare prices and listing dates.
+- 🇵🇱 **OLX Poland**: Discover category filters, search by product attributes and shipping, and compare prices and listing dates
 - 📋 **Listing Details**: Get detailed information about specific listings including seller info
-- 🎭 **Browser Automation**: Reliable web scraping using Playwright
+- 🌐 **STDIO or HTTP**: Run one server per client, or share one between several
+- 🎭 **Browser Automation**: Web scraping using Playwright
 
 <img width="739" height="858" alt="Screenshot 2025-09-02 at 22 47 54" src="https://github.com/user-attachments/assets/c6fee7a4-fa84-4ca5-9eb0-7dc8a1ed6c58" />
 
 ## Installation
+
+Requires Node.js 20 or newer.
+
+### Chromium
+
+The server needs Playwright's Chromium. The package downloads it during installation, but some npm versions skip install scripts. If the server reports a missing browser, run this once:
+
+```bash
+npx playwright@1.66.1 install chromium
+```
+
+### Claude Code
+
+```bash
+claude mcp add olx -- npx -y @mtajchert/olx-mcp
+```
 
 ### 📋 Claude Desktop Configuration
 
@@ -38,7 +61,7 @@ This is a maintained fork of [l-margiela/olx-mcp](https://github.com/l-margiela/
 }
 ```
 
-1. **Restart Claude Desktop** to load the new configuration.
+3. **Restart Claude Desktop** to load the new configuration.
 
 ### 🔄 Alternative: Global Installation
 
@@ -65,7 +88,7 @@ Then use this config:
 ```bash
 git clone https://github.com/tajchert/olx-mcp.git
 cd olx-mcp
-npm install
+npm ci
 npm run build
 ```
 
@@ -103,7 +126,7 @@ npx -y @mtajchert/olx-mcp --transport http --port 3000
 | `--allowed-hosts` (comma-separated `host:port`) | `OLX_MCP_ALLOWED_HOSTS` | loopback addresses when bound to loopback |
 
 The server runs in stateless mode: every request is independent and all clients share
-one browser instance. It has no authentication. Bound to `127.0.0.1` (the default),
+one browser instance. It has no authentication and no limit on simultaneous searches. Bound to `127.0.0.1` (the default),
 it only accepts requests whose `Host` header is a loopback address, which protects
 against DNS rebinding. If you bind it to another interface (e.g. `--host 0.0.0.0` inside
 a container), keep it on a private network and set `--allowed-hosts` to the names
@@ -240,9 +263,10 @@ Dates use UTC. OLX may expose delivery pricing only in search results. The base 
 ### Scripts
 
 - `npm run build` - Build the TypeScript project
-- `npm run dev` - Run in development mode with hot reload
+- `npm run dev` - Run from source
 - `npm start` - Run the built server
-- `npm test` - Run tests (when available)
+- `npm test` - Run all tests
+- `npm run ci` - Run lint, type checks, tests and build
 - `npm run clean` - Clean build artifacts
 
 ### Releasing
@@ -263,6 +287,10 @@ publish always fails with "cannot publish over previously published versions".
 Verify with `gh run list` (green "Release" run) and `gh release view vX.Y.Z`.
 
 ## Troubleshooting
+
+### Missing browser
+
+See [Chromium](#chromium).
 
 ### MCP Inspector
 
