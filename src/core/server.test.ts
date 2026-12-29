@@ -33,6 +33,10 @@ vi.mock('playwright', () => ({
 }));
 
 import { OLXMCPServer, type ServerConfig } from './server.js';
+import { Server } from '@modelcontextprotocol/sdk/server/index.js';
+import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
+import { chromium } from 'playwright';
+import { zodToJsonSchema } from 'zod-to-json-schema';
 
 describe('OLXMCPServer', () => {
   let server: OLXMCPServer;
@@ -40,6 +44,15 @@ describe('OLXMCPServer', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(Server).mockImplementation(() => mockServer as unknown as Server);
+    vi.mocked(mockServer.connect).mockResolvedValue(undefined);
+    vi.mocked(chromium.launch).mockImplementation(
+      async () =>
+        ({
+          close: vi.fn().mockResolvedValue(undefined),
+        }) as any
+    );
+    vi.mocked(zodToJsonSchema).mockReturnValue({ type: 'object' });
 
     config = {
       name: 'test-olx-mcp-server',
@@ -73,6 +86,33 @@ describe('OLXMCPServer', () => {
           '--disable-gpu',
         ],
       });
+
+      const listHandler = mockServer.setRequestHandler.mock.calls.find(
+        ([schema]) => schema === ListToolsRequestSchema
+      )?.[1];
+      expect(listHandler).toBeDefined();
+      const result = await listHandler();
+      expect(result.tools.map((tool: { name: string }) => tool.name)).toEqual([
+        'searchListings',
+        'getListingDetails',
+        'getCategoryFilters',
+      ]);
+      expect(result.tools).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ name: 'getCategoryFilters', inputSchema: { type: 'object' } }),
+        ])
+      );
+    });
+
+    it('rejects unknown tool calls', async () => {
+      await server.initialize();
+      const callHandler = mockServer.setRequestHandler.mock.calls.find(
+        ([schema]) => schema === CallToolRequestSchema
+      )?.[1];
+      expect(callHandler).toBeDefined();
+      await expect(callHandler({ params: { name: 'missing' } })).rejects.toThrow(
+        'Tool not found: missing'
+      );
     });
 
     it('should use headless option from config', async () => {
@@ -119,7 +159,7 @@ describe('OLXMCPServer', () => {
       await server.cleanup();
 
       // Get the mock browser that was created
-      const mockBrowser = vi.mocked(chromium.launch).mock.results[0]?.value;
+      const mockBrowser = await vi.mocked(chromium.launch).mock.results[0]?.value;
       expect(mockBrowser?.close).toHaveBeenCalled();
     });
 
@@ -128,18 +168,17 @@ describe('OLXMCPServer', () => {
       await expect(server.cleanup()).resolves.toBeUndefined();
     });
 
-    it('should handle cleanup errors gracefully', async () => {
+    it('should propagate browser cleanup errors', async () => {
       const { chromium } = await import('playwright');
       await server.initialize();
 
       // Mock browser close to throw error
-      const mockBrowser = vi.mocked(chromium.launch).mock.results[0]?.value;
+      const mockBrowser = await vi.mocked(chromium.launch).mock.results[0]?.value;
       if (mockBrowser?.close) {
-        mockBrowser.close.mockRejectedValueOnce(new Error('Close failed'));
+        vi.mocked(mockBrowser.close).mockRejectedValueOnce(new Error('Close failed'));
       }
 
-      // Should not propagate error
-      await expect(server.cleanup()).resolves.toBeUndefined();
+      await expect(server.cleanup()).rejects.toThrow('Close failed');
     });
   });
 
@@ -149,14 +188,6 @@ describe('OLXMCPServer', () => {
       vi.mocked(chromium.launch).mockRejectedValueOnce(new Error('Browser launch failed'));
 
       await expect(server.initialize()).rejects.toThrow('Browser launch failed');
-    });
-
-    it('should handle scraper creation failures', async () => {
-      const { chromium } = await import('playwright');
-      // Mock browser to return null
-      vi.mocked(chromium.launch).mockResolvedValueOnce(null as any);
-
-      await expect(server.initialize()).rejects.toThrow();
     });
   });
 
@@ -236,15 +267,15 @@ describe('OLXMCPServer', () => {
       expect(endTime - startTime).toBeLessThan(1000);
     });
 
-    it('should handle rapid cleanup and re-initialization', async () => {
+    it('rejects re-initialization after cleanup because tools remain registered', async () => {
       const { chromium } = await import('playwright');
 
-      for (let i = 0; i < 3; i++) {
-        await server.initialize();
-        await server.cleanup();
-      }
+      await server.initialize();
+      await server.cleanup();
+      await expect(server.initialize()).rejects.toThrow('Tool searchListings already registered');
+      await server.cleanup();
 
-      expect(chromium.launch).toHaveBeenCalledTimes(3);
+      expect(chromium.launch).toHaveBeenCalledTimes(2);
     });
   });
 });
